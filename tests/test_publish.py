@@ -30,7 +30,7 @@ def plan():
                                     "architecture": "x86_64", "previous_version": "8.4.9"}]}}
 
 
-def packaged(directory):
+def packaged(directory, manifest=None):
     bundle = directory / "bundle"
     for executable in ("bin/php", "bin/php-fpm", "bin/php-ext", "libexec/php", "libexec/php-fpm"):
         path = bundle / executable
@@ -41,7 +41,7 @@ def packaged(directory):
     loader.parent.mkdir(parents=True, exist_ok=True)
     loader.write_bytes(b"loader fixture")
     loader.chmod(0o755)
-    (bundle / "manifest.json").write_text(json.dumps(metadata()))
+    (bundle / "manifest.json").write_text(json.dumps(manifest if manifest is not None else metadata()))
     load("package").package(bundle, directory / "assets")
     return directory / "assets"
 
@@ -104,6 +104,16 @@ def packaged_postgres(directory, manifest=None, output="assets"):
 class PublishContracts(unittest.TestCase):
     def setUp(self):
         self.module = load("publish")
+
+    def test_php86_bundle_can_be_validated_for_publication(self):
+        record = metadata()
+        record["php"]["version"] = "8.6.1"
+        policy = plan()
+        policy["matrix"]["include"][0].update(php_series="8.6", php_version="8.6.1", previous_version="8.6.0")
+        with tempfile.TemporaryDirectory() as temp:
+            payload = packaged(Path(temp), record)
+            self.assertEqual(len(self.module.validate_assets(payload)), 3)
+        self.module.validate_plan(policy, [record], TAG, REPOSITORY, COMMIT)
 
     def test_mixed_plan_requires_every_redis_and_php_bundle(self):
         redis = {"schema_version": 1, "runtime": "redis", "redis": {"version": "8.10.3", "tls": False},

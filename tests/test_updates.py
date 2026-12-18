@@ -53,29 +53,29 @@ class UpdateContracts(unittest.TestCase):
     def test_bypass_forces_exact_patch_matrix(self):
         rows = self.module.plan_updates({"8.4": "8.4.10"}, {("8.4", "musl-dynamic", "x86_64"): "8.4.10"}, bypass=True)
         self.assertEqual([(r["php_version"], r["target"]) for r in rows], [("8.4.10", "musl-dynamic")])
-        for version in ("8.4.10RC1", "8.1.10", "8.4", "8.4.010"):
+        for version in ("8.4.10RC1", "8.6.1RC1", "8.7.0", "8.1.10", "8.4", "8.4.010"):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 self.module.version_tuple(version)
 
     def test_manual_default_only_selects_newer_or_missing_patches(self):
-        upstream = {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
+        upstream = {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
         history = {("8.5", "musl-dynamic", "x86_64"): "8.5.1", ("8.4", "musl-dynamic", "x86_64"): "8.4.9"}
         with patch.object(self.module, "latest_php", side_effect=upstream.__getitem__), \
                 patch.object(self.module, "published_versions", return_value=history):
             plan = self.module.make_plan(event="workflow_dispatch", repository=REPOSITORY, commit=COMMIT,
                                          run_id="123", run_attempt="1", publish=False)
         self.assertEqual([(row["php_series"], row["php_version"], row["previous_version"]) for row in plan["matrix"]["include"]],
-                         [("8.4", "8.4.10", "8.4.9"), ("8.3", "8.3.2", None), ("8.2", "8.2.3", None)])
+                         [("8.6", "8.6.1", None), ("8.4", "8.4.10", "8.4.9"), ("8.3", "8.3.2", None), ("8.2", "8.2.3", None)])
         self.assertFalse(plan["publish"])
 
     def test_bypass_rebuilds_every_series_and_records_the_published_patch(self):
-        upstream = {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
+        upstream = {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
         history = {(series, "musl-dynamic", "x86_64"): version for series, version in upstream.items()}
         with patch.object(self.module, "latest_php", side_effect=upstream.__getitem__), \
                 patch.object(self.module, "published_versions", return_value=history):
             plan = self.module.make_plan(event="workflow_dispatch", repository=REPOSITORY, commit=COMMIT,
                                          run_id="123", run_attempt="1", publish=False, bypass=True)
-        self.assertEqual(len(plan["matrix"]["include"]), 4)
+        self.assertEqual(len(plan["matrix"]["include"]), 5)
         self.assertTrue(all(row["previous_version"] == row["php_version"] for row in plan["matrix"]["include"]))
         self.assertTrue(plan["has_updates"])
 
@@ -102,10 +102,10 @@ class UpdateContracts(unittest.TestCase):
         self.assertIn(f"repos/{REPOSITORY}/releases/1/assets?per_page=100&page=2", visited)
 
     def test_latest_compatible_bundle_wins_without_blocking_other_architectures(self):
-        old, new = manifest("8.4.9"), manifest("8.4.10")
+        old, new = manifest("8.6.0"), manifest("8.6.1")
         entries = assets(old) + assets(new, 20)
-        entries += [{"id": 30, "name": "php-8.4.99-musl-dynamic-aarch64-fixture.tar.gz", "size": 123, "state": "uploaded"},
-                    {"id": 31, "name": "php-8.4.99-glibc-full-x86_64-fixture.tar.gz", "size": 123, "state": "uploaded"}]
+        entries += [{"id": 30, "name": "php-8.6.99-musl-dynamic-aarch64-fixture.tar.gz", "size": 123, "state": "uploaded"},
+                    {"id": 31, "name": "php-8.6.99-glibc-full-x86_64-fixture.tar.gz", "size": 123, "state": "uploaded"}]
         fixtures = {
             f"repos/{REPOSITORY}/releases?per_page=100&page=1": [release(1)],
             f"repos/{REPOSITORY}/releases/1/assets?per_page=100&page=1": entries,
@@ -113,7 +113,7 @@ class UpdateContracts(unittest.TestCase):
             f"repos/{REPOSITORY}/releases/assets/22": new,
         }
         with patch.object(self.module.subprocess, "check_output", side_effect=lambda command, **kwargs: json.dumps(fixtures[command[2]])):
-            self.assertEqual(self.module.published_versions(REPOSITORY), {("8.4", "musl-dynamic", "x86_64"): "8.4.10"})
+            self.assertEqual(self.module.published_versions(REPOSITORY), {("8.6", "musl-dynamic", "x86_64"): "8.6.1"})
 
     def test_retired_static_bundles_are_ignored_not_trusted(self):
         retired = {"id": 10, "name": "php-8.4.99-musl-full-x86_64-fixture.tar.gz", "size": 123, "state": "uploaded"}
@@ -158,7 +158,7 @@ class UpdateContracts(unittest.TestCase):
                 self.module.latest_php("8.4")
 
     def test_nonpublishing_manual_tag_cannot_inject_outputs(self):
-        with patch.object(self.module, "latest_php", side_effect=lambda series: {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}[series]), \
+        with patch.object(self.module, "latest_php", side_effect=lambda series: {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}[series]), \
                 patch.object(self.module, "published_versions", return_value={}):
             policy = self.module.make_plan(event="workflow_dispatch", repository=REPOSITORY, commit=COMMIT,
                 run_id="123", run_attempt="1", publish=False, release_tag="runtimes-X\nhas_updates=false")
@@ -184,13 +184,13 @@ class UpdateContracts(unittest.TestCase):
         kwargs = dict(event="schedule", repository=REPOSITORY, commit=COMMIT,
                       run_id="123", run_attempt="2", publish=False, release_tag="",
                       now=datetime.datetime(2026, 11, 6, tzinfo=datetime.timezone.utc))
-        upstream = {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
+        upstream = {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
         with patch.object(self.module, "latest_php", side_effect=upstream.__getitem__), patch.object(self.module, "published_versions", return_value={}):
             plan = self.module.make_plan(**kwargs)
         self.assertEqual(plan["release_tag"], "runtimes-20261106-123-2")
         self.assertTrue(plan["publish"])
         self.assertTrue(plan["has_updates"])
-        self.assertEqual([r["php_version"] for r in plan["matrix"]["include"]], ["8.5.1", "8.4.10", "8.3.2", "8.2.3"])
+        self.assertEqual([r["php_version"] for r in plan["matrix"]["include"]], ["8.6.1", "8.5.1", "8.4.10", "8.3.2", "8.2.3"])
         self.assertEqual({r["target"] for r in plan["matrix"]["include"]}, {"musl-dynamic"})
         history = {(series, "musl-dynamic", "x86_64"): version for series, version in upstream.items()}
         with patch.object(self.module, "latest_php", side_effect=upstream.__getitem__), patch.object(self.module, "published_versions", return_value=history):
@@ -207,7 +207,7 @@ class UpdateContracts(unittest.TestCase):
         with patch.object(self.module, "latest_php", side_effect=upstream.__getitem__), patch.object(self.module, "published_versions", return_value=history):
             plan = self.module.make_plan(**kwargs)
         self.assertFalse(plan["publish"])
-        self.assertEqual(len(plan["matrix"]["include"]), 4)
+        self.assertEqual(len(plan["matrix"]["include"]), 5)
         self.assertTrue(all("profile" not in row for row in plan["matrix"]["include"]))
         self.assertTrue(all(row["previous_version"] == row["php_version"] for row in plan["matrix"]["include"]))
 

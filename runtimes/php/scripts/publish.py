@@ -122,7 +122,7 @@ def validate_assets(directory):
                 if runtime == "php":
                     parts = [manifest["php"]["version"], manifest["target"], manifest["architecture"], manifest["build_id"]]
                     executables = ("bin/php", "bin/php-fpm", "bin/php-ext", "libexec/php", "libexec/php-fpm")
-                    valid = (re.fullmatch(r"8\.[2-5]\.[0-9]+", parts[0]) and parts[2] == "x86_64"
+                    valid = (re.fullmatch(r"8\.[2-6]\.[0-9]+", parts[0]) and parts[2] == "x86_64"
                              and manifest.get("linkage") == "dynamic" and "profile" not in manifest
                              and isinstance(manifest.get("loader"), dict)
                              and manifest["loader"].get("path") == "lib/musl/ld-musl-x86_64.so.1")
@@ -224,13 +224,13 @@ def validate_plan(plan, manifests, tag, repository, commit):
         if not isinstance(row, dict):
             raise ValueError("Invalid publication matrix row")
         version = row.get("php_version")
-        if (not isinstance(version, str) or not re.fullmatch(r"8\.[2-5]\.(?:0|[1-9][0-9]*)", version)
+        if (not isinstance(version, str) or not re.fullmatch(r"8\.[2-6]\.(?:0|[1-9][0-9]*)", version)
                 or row.get("php_series") != ".".join(version.split(".")[:2])
                 or row.get("target") != "musl-dynamic" or row.get("architecture") != "x86_64"
                 or "profile" in row):
             raise ValueError("Invalid publication matrix version/modes")
         previous = row.get("previous_version")
-        if previous is not None and (not isinstance(previous, str) or not re.fullmatch(r"8\.[2-5]\.(?:0|[1-9][0-9]*)", previous) or not previous.startswith(row["php_series"] + ".")):
+        if previous is not None and (not isinstance(previous, str) or not re.fullmatch(r"8\.[2-6]\.(?:0|[1-9][0-9]*)", previous) or not previous.startswith(row["php_series"] + ".")):
             raise ValueError("Invalid previous published version")
         identity = ("php", version, row["target"], row["architecture"])
         if identity in expected:

@@ -23,7 +23,7 @@ class RuntimeUpdateContracts(unittest.TestCase):
     def setUp(self):
         self.assertTrue((REPO / "scripts/updates.py").exists(), "Shared runtime planner is missing")
         self.module = load_planner()
-        self.latest = {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
+        self.latest = {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
 
     def apache_history(self):
         return {(version, "musl-dynamic", "x86_64"): version
@@ -51,8 +51,8 @@ class RuntimeUpdateContracts(unittest.TestCase):
         policy = self.make("workflow_dispatch", True, True, True, True, bypass=True)
         php = policy["matrix"]["include"]
         redis = policy["redis_matrix"]["include"]
-        self.assertEqual(len(php), 4)
-        self.assertEqual({row["php_series"] for row in php}, {"8.2", "8.3", "8.4", "8.5"})
+        self.assertEqual(len(php), 5)
+        self.assertEqual({row["php_series"] for row in php}, {"8.2", "8.3", "8.4", "8.5", "8.6"})
         self.assertEqual({row["target"] for row in php}, {"musl-dynamic"})
         self.assertTrue(all("profile" not in row for row in php))
         self.assertEqual(len(redis), 3)
@@ -83,14 +83,14 @@ class RuntimeUpdateContracts(unittest.TestCase):
                 self.assertFalse(policy["has_updates"])
         policy = self.make("workflow_dispatch", php_current=False, redis_current=True,
                            postgres_current=True, apache_current=True)
-        self.assertEqual(len(policy["matrix"]["include"]), 4)
+        self.assertEqual(len(policy["matrix"]["include"]), 5)
         self.assertEqual(policy["redis_matrix"], {"include": []})
         self.assertEqual(policy["postgres_matrix"], {"include": []})
         self.assertEqual(policy["publish"], False, "Manual runs never publish without an explicit tag")
 
     def test_scheduled_noops_are_independent_per_runtime(self):
         for php_current, redis_current, postgres_current, apache_current in itertools.product((False, True), repeat=4):
-            counts = {"matrix": 0 if php_current else 4,
+            counts = {"matrix": 0 if php_current else 5,
                       "redis_matrix": 0 if redis_current else 3,
                       "postgres_matrix": 0 if postgres_current else 2,
                       "apache_matrix": 0 if apache_current else 1}
@@ -228,7 +228,7 @@ class RuntimeUpdateContracts(unittest.TestCase):
              patch("sys.argv", ["updates.py", "--output", str(Path(temp) / "plan.json")]):
             self.module.main()
             policy = json.loads((Path(temp) / "plan.json").read_text())
-            self.assertEqual(len(policy["matrix"]["include"]), 4)
+            self.assertEqual(len(policy["matrix"]["include"]), 5)
             self.assertEqual(len(policy["redis_matrix"]["include"]), 3)
             self.assertEqual(len(policy["postgres_matrix"]["include"]), 2)
             self.assertEqual(len(policy["apache_matrix"]["include"]), 1)

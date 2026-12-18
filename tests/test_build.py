@@ -40,19 +40,21 @@ class BuildContracts(unittest.TestCase):
         self.assertIn('shared-extensions: "apcu,bcmath', yaml)
         self.assertIn('extensions: "ctype,curl', yaml)
 
-    def test_php85_opcache_is_builtin_instead_of_a_shared_module(self):
-        """PHP 8.5 links OPcache into the binary and never emits opcache.so."""
+    def test_php85_and_php86_opcache_is_builtin_instead_of_a_shared_module(self):
         module = load("configure")
-        result = module.resolve(REPO / "runtimes/php", "8.5")
-        self.assertEqual(result["builtin"], ["opcache"])
-        self.assertNotIn("opcache", result["shared"])
-        self.assertNotIn("opcache", result["static"])
-        self.assertEqual(len(result["shared"]), 19)
-        self.assertEqual(len(result["static"]), 21)
-        yaml = module.craft(result)
-        shared_line = next(line for line in yaml.splitlines() if line.startswith("shared-extensions:"))
-        self.assertNotIn("opcache", shared_line)
-        self.assertIn("zip", shared_line)
+        for version in ("8.5", "8.6", "8.6.1"):
+            with self.subTest(version=version):
+                result = module.resolve(REPO / "runtimes/php", version)
+                self.assertEqual(result["builtin"], ["opcache"])
+                self.assertNotIn("opcache", result["shared"])
+                self.assertNotIn("opcache", result["static"])
+                self.assertEqual(len(result["shared"]), 19)
+                self.assertEqual(len(result["static"]), 21)
+                yaml = module.craft(result)
+                self.assertIn(f'php-version: "{version}"', yaml)
+                shared_line = next(line for line in yaml.splitlines() if line.startswith("shared-extensions:"))
+                self.assertNotIn("opcache", shared_line)
+                self.assertIn("zip", shared_line)
         for version in ("8.2", "8.3", "8.4"):
             with self.subTest(version=version):
                 legacy = module.resolve(REPO / "runtimes/php", version)

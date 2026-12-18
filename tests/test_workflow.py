@@ -255,7 +255,7 @@ class WorkflowContracts(unittest.TestCase):
         command = textwrap.dedent(plan_job.split("        run: |\n", 1)[1].split("      - name:", 1)[0])
         from test_runtime_updates import load_planner
         planner = load_planner()
-        upstream = {"8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
+        upstream = {"8.6": "8.6.1", "8.5": "8.5.1", "8.4": "8.4.10", "8.3": "8.3.2", "8.2": "8.2.3"}
         from test_updates import REPOSITORY
         apache_pins = sorted(json.loads((REPO / "runtimes/apache/config/sources.json").read_text())["versions"])
         postgres_pins = json.loads((REPO / "runtimes/postgresql/config/sources.json").read_text())["versions"]
@@ -299,7 +299,7 @@ class WorkflowContracts(unittest.TestCase):
                     planner.main()
                 policy = json.loads((root / "runtime-update-plan.json").read_text())
                 outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
-                counts = {"matrix": 0 if (php_current and not bypass) else 4,
+                counts = {"matrix": 0 if (php_current and not bypass) else 5,
                           "redis_matrix": 0 if (redis_current and not bypass) else len(redis_pins),
                           "postgres_matrix": 0 if (postgres_current and not bypass) else len(postgres_pins),
                           "apache_matrix": 0 if (apache_current and not bypass) else len(apache_pins)}
@@ -315,7 +315,7 @@ class WorkflowContracts(unittest.TestCase):
                     self.assertEqual(len(policy[name]["include"]), count, name)
                 rows = policy["matrix"]["include"]
                 if rows:
-                    self.assertEqual({row["php_version"] for row in rows}, {"8.5.1", "8.4.10", "8.3.2", "8.2.3"})
+                    self.assertEqual({row["php_version"] for row in rows}, {"8.6.1", "8.5.1", "8.4.10", "8.3.2", "8.2.3"})
                     self.assertEqual({row["target"] for row in rows}, {"musl-dynamic"})
                     self.assertTrue(all("profile" not in row for row in rows))
                 if counts["redis_matrix"]:

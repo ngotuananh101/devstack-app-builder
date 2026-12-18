@@ -9,14 +9,14 @@ import re
 import subprocess
 import urllib.request
 
-SERIES = ("8.5", "8.4", "8.3", "8.2")
+SERIES = ("8.6", "8.5", "8.4", "8.3", "8.2")
 TARGET = "musl-dynamic"
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_API_BYTES = 8 * 1024 * 1024
 
 
 def version_tuple(version):
-    if not isinstance(version, str) or not re.fullmatch(r"8\.[2-5]\.(?:0|[1-9][0-9]*)", version):
+    if not isinstance(version, str) or not re.fullmatch(r"8\.[2-6]\.(?:0|[1-9][0-9]*)", version):
         raise ValueError(f"Invalid stable PHP patch: {version!r}")
     return tuple(map(int, version.split(".")))
 
@@ -113,9 +113,9 @@ def published_versions(repository):
         for root in sorted(roots):
             if re.fullmatch(r"php-8\.[0-9]+\.[0-9]+-(?:glibc|musl)-(?:full|minimal)-[A-Za-z0-9_]+-[A-Za-z0-9_.-]+", root):
                 continue  # Retired static/glibc bundles are never the current target.
-            if re.fullmatch(r"php-8\.[0-9]+\.[0-9]+-" + TARGET + r"-[A-Za-z0-9_]+-[A-Za-z0-9_.-]+", root) and not re.fullmatch(r"php-8\.[2-5]\.[0-9]+-" + TARGET + r"-x86_64-[A-Za-z0-9_.-]+", root):
+            if re.fullmatch(r"php-8\.[0-9]+\.[0-9]+-" + TARGET + r"-[A-Za-z0-9_]+-[A-Za-z0-9_.-]+", root) and not re.fullmatch(r"php-8\.[2-6]\.[0-9]+-" + TARGET + r"-x86_64-[A-Za-z0-9_.-]+", root):
                 continue  # A different architecture/series is not this builder's baseline.
-            if not re.fullmatch(r"php-8\.[2-5]\.[0-9]+-" + TARGET + r"-x86_64-[A-Za-z0-9_.-]+", root):
+            if not re.fullmatch(r"php-8\.[2-6]\.[0-9]+-" + TARGET + r"-x86_64-[A-Za-z0-9_.-]+", root):
                 raise ValueError("Invalid public runtime asset identity")
             names = [root + suffix for suffix in (".tar.gz", ".tar.gz.sha256", ".manifest.json")]
             if any(name not in entries for name in names):

@@ -6,12 +6,11 @@ import os
 from pathlib import Path
 import re
 
-SUPPORTED = {"8.2", "8.3", "8.4", "8.5"}
-# PHP 8.5 links OPcache into every binary (ext/opcache/config.m4 requests a static
-# module unconditionally) and no longer produces opcache.so. Its configure flags
-# also disappeared, so a phpize build succeeds but emits no module to install.
+SUPPORTED = {"8.2", "8.3", "8.4", "8.5", "8.6"}
+# PHP 8.5 and 8.6 link OPcache into every binary (ext/opcache/config.m4 requests
+# a static module unconditionally), so phpize emits no module to install.
 # Keep it in the configured extension set, but never ask SPC for a shared build.
-BUILTIN = {"8.5": ["opcache"]}
+BUILTIN = {"8.5": ["opcache"], "8.6": ["opcache"]}
 TARGET = "musl-dynamic"
 SPC_TARGET = "x86_64-linux-musl -dynamic"
 # Defaults match a healthy CI runner. A build host on a network that drops
@@ -39,7 +38,7 @@ def _bounded_int(name, default, minimum):
 
 
 def resolve(php_dir, version):
-    if not re.fullmatch(r"8\.[2-5](?:\.[0-9]+)?", version) or ".".join(version.split(".")[:2]) not in SUPPORTED:
+    if not re.fullmatch(r"8\.[0-9](?:\.[0-9]+)?", version) or ".".join(version.split(".")[:2]) not in SUPPORTED:
         raise ValueError("Unsupported PHP version")
     config = Path(php_dir) / "config"
 

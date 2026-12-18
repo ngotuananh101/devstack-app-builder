@@ -222,7 +222,7 @@ PostgreSQL server and core utilities are distributed under the PostgreSQL Licens
 
 (Zig 0.17.1, MIT, is a build-time compiler dependency pinned in `config/sources.json` and has no staged runtime notice.)
 
-The shared CI workflow (`.github/workflows/build.yml`) runs on a daily schedule and supports manual dispatch. It plans PostgreSQL 18.6 and 17.11 alongside PHP 8.2–8.5 and Redis 7.2, 7.4, 8.10. Planning compares against public releases: existing `PASSED` PostgreSQL releases with matching archive and checksum assets are considered current. The CI runner builds only missing combinations unless `bypass=true` is supplied.
+The shared CI workflow (`.github/workflows/build.yml`) runs on a daily schedule and supports manual dispatch. It plans PostgreSQL 18.6 and 17.11 alongside PHP 8.2–8.6 and Redis 7.2, 7.4, 8.10. Planning compares against public releases: existing `PASSED` PostgreSQL releases with matching archive and checksum assets are considered current. The CI runner builds only missing combinations unless `bypass=true` is supplied.
 
 Verification commands:
 
