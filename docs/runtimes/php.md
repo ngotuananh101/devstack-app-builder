@@ -28,10 +28,10 @@ Shared modules default to **disabled in both SAPIs**. SPC forbids sharing `libxm
 
 ### Bundled musl loader
 
-`config/musl.json` pins the musl version, HTTPS release URL and SHA-256. During the build, `scripts/musl_loader.py`:
+`config/musl.json` pins the musl version, primary HTTPS release URL, Alpine Distfiles fallback, and SHA-256. During the build, `scripts/musl_loader.py`:
 
 1. requires the Zig toolchain's bundled musl (`zig/lib/libc/musl/src/internal/version.h`) to be exactly the pinned version;
-2. fetches the tarball over HTTPS (or reuses a digest-verified local copy), validates every archive member, and extracts without symlinks;
+2. fetches the tarball over HTTPS (or reuses a digest-verified local copy); if the primary fails with an HTTP or network error, it tries Alpine Distfiles. Both sources must match the same SHA-256; a mismatch stops the build. It validates every archive member and extracts without symlinks;
 3. configures and compiles musl with `--disable-static --enable-shared` using the **host `cc`**, `SOURCE_DATE_EPOCH=0`;
 4. validates the result as an ELF64 x86-64 dyn object with no `NEEDED`, no `RPATH`/`RUNPATH`, an `_dlstart` entry, the exported symbols PHP needs (`memcpy`, `memset`, `__stack_chk_fail`, `__libc_start_main`), and a `Version x.y.z` banner matching the pin;
 5. records the loader digest, version, compiler and musl `COPYRIGHT` digest for the manifest and staging.

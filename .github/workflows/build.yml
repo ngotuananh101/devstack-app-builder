@@ -27,6 +27,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Authenticate SPC release lookups during both doctor and build.
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 # Serialize discovery/build/publication across scheduled and manual runs.
 concurrency:
   group: runtime-build-publication
@@ -110,9 +114,6 @@ jobs:
       - name: Build, verify actual CLI/FPM requests, and package
         env:
           BUILD_VERSION: ${{ matrix.php_version }}
-          # SPC resolves some artifact versions through the unauthenticated GitHub
-          # API, which rate-limits shared CI runners. The job token lifts that limit.
-          GITHUB_TOKEN: ${{ github.token }}
         run: ./build.sh php "$BUILD_VERSION"
       - name: Upload mode-preserving archives and metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

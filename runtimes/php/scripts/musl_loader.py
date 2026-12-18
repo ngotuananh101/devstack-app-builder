@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 
 
@@ -23,13 +24,17 @@ def digest(path):
 
 def config(php_dir):
     data = json.loads((Path(php_dir) / "config/musl.json").read_text())
-    required = {"version", "url", "sha256"}
-    if set(data) != required:
+    if set(data) != {"version", "url", "mirrors", "sha256"}:
         raise ValueError("Invalid musl pin")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", data["version"]):
         raise ValueError("Invalid musl version")
-    if not data["url"].startswith("https://musl.libc.org/releases/") or not data["url"].endswith(".tar.gz"):
+    filename = f"musl-{data['version']}.tar.gz"
+    if data["url"] != f"https://musl.libc.org/releases/{filename}":
         raise ValueError("Invalid musl source URL")
+    mirror_pattern = rf"https://distfiles\.alpinelinux\.org/distfiles/v[0-9]+\.[0-9]+/{re.escape(filename)}"
+    if not isinstance(data["mirrors"], list) or any(
+            not isinstance(url, str) or not re.fullmatch(mirror_pattern, url) for url in data["mirrors"]):
+        raise ValueError("Invalid musl mirror URL")
     if not re.fullmatch(r"[a-f0-9]{64}", data["sha256"]):
         raise ValueError("Invalid musl source digest")
     return data
@@ -43,15 +48,28 @@ def fetch(pin, downloads):
             raise ValueError(f"Pinned musl archive changed on disk: {archive}")
         return archive
     temporary = archive.with_name(archive.name + ".part")
-    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                    "--proto", "=https", "--proto-redir", "=https", "--max-time", "180",
-                    "--output", str(temporary), pin["url"]], check=True)
-    actual = digest(temporary)
-    if actual != pin["sha256"]:
-        temporary.unlink()
-        raise ValueError(f"musl source digest mismatch: {actual}")
-    temporary.rename(archive)
-    return archive
+    urls = [pin["url"], *pin["mirrors"]]
+    for index, url in enumerate(urls):
+        try:
+            subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                            "--proto", "=https", "--proto-redir", "=https",
+                            "--connect-timeout", "15", "--max-time", "180",
+                            "--output", str(temporary), url], check=True)
+        except subprocess.CalledProcessError as exc:
+            temporary.unlink(missing_ok=True)
+            # Retry another source only for DNS, connection, partial transfer,
+            # HTTP, timeout or network I/O errors, not local or TLS validation errors.
+            if index + 1 == len(urls) or exc.returncode not in {5, 6, 7, 18, 22, 28, 52, 55, 56, 92}:
+                raise
+            print(f"musl download failed (curl {exc.returncode}): {url}; trying {urls[index + 1]}",
+                  file=sys.stderr)
+            continue
+        actual = digest(temporary)
+        if actual != pin["sha256"]:
+            temporary.unlink()
+            raise ValueError(f"musl source digest mismatch from {url}: {actual}")
+        temporary.rename(archive)
+        return archive
 
 
 def extract(archive, destination):

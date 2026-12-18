@@ -79,6 +79,11 @@ class WorkflowContracts(unittest.TestCase):
             self.assertIn(f"needs.build-{runtime}.result", publish, runtime)
         self.assertIn("pattern: runtime-*", publish)
 
+    def test_workflow_authenticates_artifact_downloads_without_default_write_access(self):
+        header = WORKFLOW.read_text().split("\njobs:", 1)[0]
+        self.assertRegex(header, r"(?m)^env:\n(?:  #.*\n)*  GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$")
+        self.assertRegex(header, r"(?m)^permissions:\n  contents: read\n\n")
+
     def test_apache_ci_never_installs_a_host_musl(self):
         # The Apache job failed this way once: Ubuntu 24.04's musl-tools is 1.2.4
         # while the pin is 1.2.5, and the build used to refuse the mismatch. The
