@@ -1,0 +1,21 @@
+devstack-php86-apcu:
+  source:
+    type: url
+    url: https://codeload.github.com/krakjoe/apcu/zip/5f76aa6322da038885e4eeb2b59f9708a4266206
+    filename: apcu-5f76aa6322da038885e4eeb2b59f9708a4266206.zip
+    version: dev-5f76aa6322da038885e4eeb2b59f9708a4266206
+    sha256: 6263071141eb324a5672b514f856544f9197e022107bc9aade51e9bc82a2428a
+  metadata:
+    license-files: [LICENSE]
+    license: PHP-3.01
+
+devstack-php86-redis:
+  source:
+    type: url
+    url: https://codeload.github.com/phpredis/phpredis/zip/a56db95f3b6add7180ae810f9d2aa1754b9f6426
+    filename: phpredis-a56db95f3b6add7180ae810f9d2aa1754b9f6426.zip
+    version: 6.4.0RC3
+    sha256: d78699ab6333a823979a9afaeaadd387a569ee46694a3e9cb92755014b3cdf99
+  metadata:
+    license-files: [LICENSE]
+    license: PHP-3.01

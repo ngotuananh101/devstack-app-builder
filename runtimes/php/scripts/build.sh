@@ -36,7 +36,14 @@ cd "$WORK"
 "$SPC_BIN" doctor --auto-fix=never --no-interaction
 # The loader is also libc: build it from the pinned musl release the toolchain targets.
 python3 -I "$SCRIPT_DIR/musl_loader.py" "$PHP_DIR" "$WORK/loader" "$WORK/loader.json" --zig-dir "$PKG_ROOT_PATH/zig"
-"$SPC_BIN" craft "$WORK/craft.yml" -v
+case "$PHP_VER" in
+    8.6|8.6.*)
+        registry="$PHP_DIR/config/php86-spc-registry.yml"
+        [[ -f "$registry" ]] || { printf 'Missing PHP 8.6 SPC registry: %s\n' "$registry" >&2; exit 1; }
+        SPC_REGISTRIES="${SPC_REGISTRIES:+$SPC_REGISTRIES:}$registry" "$SPC_BIN" craft "$WORK/craft.yml" -v
+        ;;
+    *) "$SPC_BIN" craft "$WORK/craft.yml" -v ;;
+esac
 # SPC source output paths are rooted in its working directory.
 mkdir -p "$(dirname "$OUT")"
 python3 -I "$SCRIPT_DIR/manifest.py" "$PHP_DIR" "$OUT" "$WORK/resolution.json" "$PROVENANCE" "$REPO_ROOT" --buildroot "$WORK/buildroot" --downloads "$DOWNLOAD_PATH" --loader "$WORK/loader.json"

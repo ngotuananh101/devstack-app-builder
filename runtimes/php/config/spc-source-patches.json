@@ -21,6 +21,66 @@
         "old": "    public function makeForUnix(array $env, PhpExtensionPackage $package, PackageBuilder $builder): void\n    {\n        $makeArgs = implode(' ', $package->re2cMakeVars());\n        shell()->cd($package->getSourceRoot())\n            ->setEnv($env)\n            ->exec('make clean')\n            ->exec(\"make -j{$builder->concurrency} {$makeArgs}\")\n            ->exec(\"make install {$makeArgs}\")\n            // distclean after install: phpize build residues (.lo/.libs/config.status) would\n            // poison a later static in-tree build sharing this source dir (php-src's make\n            // clean uses find, which does not follow the ext symlink)\n            ->exec('make distclean');\n    }",
         "new": "    public function makeForUnix(array $env, PhpExtensionPackage $package, PackageBuilder $builder): void\n    {\n        $makeArgs = implode(' ', $package->re2cMakeVars());\n        // phpize links modules with <EXT>_SHARED_LIBADD, not the configure LIBS env.\n        // Carry the resolved static dependency closure onto that final link without\n        // embedding libphp. Group archives for transitive/cyclic dependencies and\n        // include the toolchain's unwind/C++ runtime even for extensions like opcache.\n        $linkConfig = (new SPCConfigUtil(['no_php' => true, 'libs_only_deps' => true]))\n            ->configForResolvedBuild([$package->getName()], $package->getInstaller());\n        $linkLibs = $linkConfig['libs'];\n        if (PHP_OS_FAMILY !== 'Darwin') {\n            $linkLibs = clean_spaces(\"-Wl,--start-group {$linkLibs} -Wl,--end-group\");\n        }\n        $sharedLibadd = strtoupper($package->getExtensionName()) . '_SHARED_LIBADD';\n        file_put_contents($package->getSourceRoot() . '/Makefile', \"\\n{$sharedLibadd} += {$linkLibs}\\n\", FILE_APPEND);\n        shell()->cd($package->getSourceRoot())\n            ->setEnv($env)\n            ->exec('make clean')\n            ->exec(\"make -j{$builder->concurrency} {$makeArgs}\")\n            ->exec(\"make install {$makeArgs}\")\n            // distclean after install: phpize build residues (.lo/.libs/config.status) would\n            // poison a later static in-tree build sharing this source dir (php-src's make\n            // clean uses find, which does not follow the ext symlink)\n            ->exec('make distclean');\n    }"
       }
+    },
+    {
+      "file": "src/StaticPHP/Config/ConfigValidator.php",
+      "reason": "Allow an optional SHA-256 pin on URL artifacts.",
+      "before_sha256": "d8a2d2407806243f28b1ba24e460f184ae2c5e44b0f7da02f00dd6b66a6f6a7e",
+      "after_sha256": "57453167ff49fd73c02f3f2f6ba5b1057255a74abe0408ef0e32873e7fea7872",
+      "replace": {
+        "old": "'url' => [['url'], ['filename', 'extract', 'version']],",
+        "new": "'url' => [['url'], ['filename', 'extract', 'version', 'sha256']],"
+      }
+    },
+    {
+      "file": "src/StaticPHP/Artifact/Downloader/Type/Url.php",
+      "reason": "Verify pinned URL archives before writing a cache lock and recheck the pin on cache hits.",
+      "before_sha256": "ac9b13606298f40773f213b5171a5fc97d3177531708936e9a449f9490926177",
+      "after_sha256": "38d68adea78953e7a4e5eab740ab9126946e243d55cfde840370d88393f846c5",
+      "replace": {
+        "old": "declare(strict_types=1);\n\nnamespace StaticPHP\\Artifact\\Downloader\\Type;\n\nuse StaticPHP\\Artifact\\ArtifactDownloader;\nuse StaticPHP\\Artifact\\Downloader\\DownloadResult;\n\n/** url */\nclass Url implements DownloadTypeInterface, CacheMatchInterface\n{\n    public function download(string $name, array $config, ArtifactDownloader $downloader): DownloadResult\n    {\n        $url = $config['url'];\n        $filename = $config['filename'] ?? basename($url);\n        $path = DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $filename;\n        logger()->debug(\"Downloading {$name} from URL: {$url}\");\n        $version = $config['version'] ?? null;\n        default_shell()->executeCurlDownload($url, $path, retries: $downloader->getRetry());\n        return DownloadResult::archive($filename, config: $config, extract: $config['extract'] ?? null, version: $version, downloader: static::class);\n    }\n\n    public function cacheMatches(string $name, array $config, array $lock_entry, ArtifactDownloader $downloader): bool\n    {\n        // A changed filename already invalidates via the file-exists check; a changed url\n        // with an unchanged filename (mirror switch, fixed-name tarball) does not.\n        return ($lock_entry['config']['url'] ?? null) === ($config['url'] ?? null);\n    }\n}\n",
+        "new": "declare(strict_types=1);\n\nnamespace StaticPHP\\Artifact\\Downloader\\Type;\n\nuse StaticPHP\\Artifact\\ArtifactDownloader;\nuse StaticPHP\\Artifact\\Downloader\\DownloadResult;\nuse StaticPHP\\Exception\\DownloaderException;\n\n/** url */\nclass Url implements DownloadTypeInterface, CacheMatchInterface\n{\n    public function download(string $name, array $config, ArtifactDownloader $downloader): DownloadResult\n    {\n        $url = $config['url'];\n        $filename = $config['filename'] ?? basename($url);\n        $path = DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $filename;\n        logger()->debug(\"Downloading {$name} from URL: {$url}\");\n        $version = $config['version'] ?? null;\n        $pinned = array_key_exists('sha256', $config);\n        if ($pinned) {\n            $expected = $config['sha256'];\n            if (!is_string($expected) || !preg_match('/\\A[a-f0-9]{64}\\z/', $expected)) {\n                throw new DownloaderException(\"Invalid SHA-256 pin for {$name}\");\n            }\n            $temporary = tempnam(DOWNLOAD_PATH, '.pinned-');\n            if ($temporary === false) {\n                throw new DownloaderException(\"Cannot stage a download for {$name}\");\n            }\n            try {\n                default_shell()->executeCurlDownload($url, $temporary, retries: $downloader->getRetry());\n                if (hash_file('sha256', $temporary) !== $expected) {\n                    throw new DownloaderException(\"SHA-256 mismatch for {$name}\");\n                }\n                if (!rename($temporary, $path)) {\n                    throw new DownloaderException(\"Cannot store the verified download for {$name}\");\n                }\n            } finally {\n                if (is_file($temporary)) {\n                    unlink($temporary);\n                }\n            }\n        } else {\n            default_shell()->executeCurlDownload($url, $path, retries: $downloader->getRetry());\n        }\n        return DownloadResult::archive($filename, config: $config, extract: $config['extract'] ?? null, verified: $pinned, version: $version, downloader: static::class);\n    }\n\n    public function cacheMatches(string $name, array $config, array $lock_entry, ArtifactDownloader $downloader): bool\n    {\n        // A changed filename already invalidates via the file-exists check; a changed url\n        // with an unchanged filename (mirror switch, fixed-name tarball) does not.\n        if (($lock_entry['config']['url'] ?? null) !== ($config['url'] ?? null)) {\n            return false;\n        }\n        if (!array_key_exists('sha256', $config)) {\n            return true;\n        }\n        $filename = $config['filename'] ?? basename($config['url']);\n        if (($lock_entry['filename'] ?? null) !== $filename\n            || ($lock_entry['cache_type'] ?? null) !== 'archive'\n            || ($lock_entry['extract'] ?? null) !== ($config['extract'] ?? null)) {\n            return false;\n        }\n        $path = DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $filename;\n        return is_string($config['sha256']) && is_file($path) && hash_file('sha256', $path) === $config['sha256'];\n    }\n}\n"
+      }
+    },
+    {
+      "file": "src/StaticPHP/Registry/ArtifactLoader.php",
+      "reason": "Instantiate artifacts added by external registries after core artifact callbacks have been registered.",
+      "before_sha256": "40d359403df7b101e9f8bc4658075b0ed76137c7953d6d91263dc3b4fb105a1a",
+      "after_sha256": "642f371149fa9f48c67ff9cb5d3fcb1827501477d795753d34d952b4b3b7bdff",
+      "replace": {
+        "old": "        return self::$artifacts[$artifact_name] ?? null;",
+        "new": "        if (!isset(self::$artifacts[$artifact_name]) && ($config = ArtifactConfig::get($artifact_name)) !== null) {\n            self::$artifacts[$artifact_name] = new Artifact($artifact_name, $config);\n        }\n        return self::$artifacts[$artifact_name] ?? null;"
+      }
+    },
+    {
+      "file": "src/StaticPHP/Artifact/ArtifactDownloader.php",
+      "reason": "Do not let cached binaries bypass pinned source validation for source-only artifacts with no declared binary.",
+      "before_sha256": "e75ef05a308762ef238e7ef1807c2443d0c939ab943d24a03affc66fba74bfba",
+      "after_sha256": "6dab4b5f0d576fff98ff612d0f34f39b43e11fa5ddc9dbc4115ff93675302385",
+      "replace": {
+        "old": "        $binary_downloaded = $artifact->isBinaryDownloaded(compare_hash: true);",
+        "new": "        $binary_downloaded = $artifact->hasPlatformBinary() && $artifact->isBinaryDownloaded(compare_hash: true);"
+      }
+    },
+    {
+      "file": "src/Package/Extension/intl.php",
+      "reason": "Apply the libc++ locale include workaround to phpize builds of intl on target PHP 8.6, not just in-tree builds.",
+      "before_sha256": "6bad70cd07060d958237e5453b4889b8c419009a6e2b005ad41712a0b6a7ef75",
+      "after_sha256": "3f32f6914275556e9e07ed4d6c680677d19ffb4e67ae0303c28c2fac9a821a8f",
+      "replace": {
+        "old": "class intl extends PhpExtensionPackage\n{\n",
+        "new": "class intl extends PhpExtensionPackage\n{\n    public function getSharedExtensionEnv(): array\n    {\n        $env = parent::getSharedExtensionEnv();\n        $version = php::getPHPVersionID(return_null_if_failed: true);\n        if ($version !== null && intdiv($version, 100) === 806) {\n            // Load libc++ before PHP's vsnprintf macro can rewrite its declarations.\n            $env['CXXFLAGS'] .= ' -include locale';\n        }\n        return $env;\n    }\n\n"
+      }
+    },
+    {
+      "file": "src/Package/Extension/zip.php",
+      "reason": "Bundled ZIP uses PHP_ARG_WITH; preserve the PECL shared flag when an external artifact is configured.",
+      "before_sha256": "078b5eec801e5b30836212a87b5bc4c26ef79b7fc6a2ddb4a5ea55d665bbfbd2",
+      "after_sha256": "3cf674ca96a3e317006c62ad181449d434ca9ba5122649df8f8a823fa05c8403",
+      "replace": {
+        "old": "        return !$shared ? ('--with-zip=' . BUILD_ROOT_PATH) : '--enable-zip=shared';",
+        "new": "        if (!$shared) {\n            return '--with-zip=' . BUILD_ROOT_PATH;\n        }\n        return $this->getArtifact() === null ? '--with-zip=shared' : '--enable-zip=shared';"
+      }
     }
   ]
 }

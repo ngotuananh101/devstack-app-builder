@@ -1,0 +1,7 @@
+name: devstack-php86
+package:
+  config:
+    - php86-spc-packages.yml
+artifact:
+  config:
+    - php86-spc-artifacts.yml

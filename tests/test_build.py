@@ -232,6 +232,32 @@ class BuildContracts(unittest.TestCase):
                     self.assertIn("PHP_RPATH=no\n", result.stdout)
                     self.assertIn("SPC_TARGET=x86_64-linux-musl -dynamic\n", result.stdout)
 
+    def test_only_php86_craft_loads_the_compatibility_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            php_dir = root / "runtimes/php"
+            (php_dir / "scripts").mkdir(parents=True)
+            for name in ("build.sh", "configure.py"):
+                shutil.copy2(SCRIPTS / name, php_dir / "scripts" / name)
+            shutil.copytree(REPO / "runtimes/php/config", php_dir / "config")
+            (php_dir / "scripts/musl_loader.py").write_text("# No loader needed before the SPC boundary.\n")
+            spc = root / "spc"
+            spc.write_text('#!/bin/sh\nprintf "%s=%s\\n" "$1" "${SPC_REGISTRIES:-}"\n[ "$1" = doctor ] || exit 42\n')
+            spc.chmod(0o755)
+            provenance = root / "provenance.json"
+            provenance.write_text("{}")
+            env = {**os.environ, "SPC_BIN": str(spc), "SPC_PROVENANCE": str(provenance), "SPC_REGISTRIES": str(root / "other.yml")}
+            for version in ("8.2", "8.3", "8.4", "8.5.14", "8.6", "8.6.1"):
+                with self.subTest(version=version):
+                    result = subprocess.run([str(php_dir / "scripts/build.sh"), version], text=True, capture_output=True, env=env)
+                    self.assertEqual(result.returncode, 42, result.stderr)
+                    expected = env["SPC_REGISTRIES"]
+                    if version.startswith("8.6"):
+                        registry = php_dir / "config/php86-spc-registry.yml"
+                        expected += f":{registry}"
+                    self.assertEqual(result.stdout.splitlines(), [f'doctor={env["SPC_REGISTRIES"]}', f"craft={expected}"])
+            self.assertTrue(registry.is_file())
+
     def test_build_doctor_never_modifies_host(self):
         script = (SCRIPTS / "build.sh").read_text()
         self.assertIn('doctor --auto-fix=never', script)

@@ -1,0 +1,20 @@
+ext-apcu:
+  type: php-extension
+  artifact: devstack-php86-apcu
+
+ext-redis:
+  type: php-extension
+  artifact: devstack-php86-redis
+  suggests: [ext-session, ext-igbinary, ext-msgpack]
+  suggests@unix: [ext-session, ext-igbinary, ext-msgpack, zstd, liblz4]
+  php-extension:
+    arg-type: custom
+
+# No PECL artifact: build ZIP from php-src/ext/zip against libzip.
+ext-zip:
+  type: php-extension
+  depends: [libzip]
+  depends@windows: [libzip, zlib, xz, bzip2]
+  php-extension:
+    arg-type: custom
+    arg-type@windows: enable
